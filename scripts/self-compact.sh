@@ -612,7 +612,7 @@ echo "[$(ts)] scheduling: pane=$PANE transcript=$TRANSCRIPT focus='$FOCUS'" >> "
 
   fi
 
-  # Phase 4: continuation. The 6s pause outlasts the rehydrator hook's 5000ms
+  # Phase 4: continuation. The 6s pause outlasts the rehydrator hook's 5s
   # settings.json budget, so its injected ledger context is in place before
   # the continuation submits — 2s raced it and could resume the model blind
   # on the one turn the rehydration exists for. If claude is GONE, abort.

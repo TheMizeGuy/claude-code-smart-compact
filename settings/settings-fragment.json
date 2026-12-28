@@ -1,5 +1,5 @@
 {
-  "//": "Merge these entries into ~/.claude/settings.json. Replace $HOME with the absolute home path — Claude Code does not expand ~ or $HOME in hook commands. install.sh applies this merge automatically and idempotently, substituting your --window value for the context-window env entry (default 200000).",
+  "//": "Merged into ~/.claude/settings.json by install.sh, which writes the absolute home path for $HOME and its --window value for CLAUDE_CODE_AUTO_COMPACT_WINDOW (default 200000). Claude Code obeys that variable too: it compacts at that size in every project. Timeouts are in seconds.",
   "env": {
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"
   },
@@ -10,7 +10,7 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/context-watermark.py",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       }
@@ -21,7 +21,7 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/context-watermark.py",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       }
@@ -32,7 +32,7 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/precompact-recorder.py",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       }
@@ -44,7 +44,7 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/compact-rehydrate.py",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -54,7 +54,7 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/compact-rehydrate.py",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       }
