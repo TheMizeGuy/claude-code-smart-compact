@@ -24,6 +24,11 @@ cd claude-code-smart-compact
 ./install.sh
 ```
 
+The last line now only says that the project is retired, and changes nothing.
+`SMART_COMPACT_ANYWAY=1 ./install.sh` installs it all the same, as described
+below. [Uninstalling](README.md#uninstall) needs neither the script nor the
+variable.
+
 `--window <tokens>` is the context window the watermark tiers are measured
 against until the flight log holds two automatic compactions. The default is
 200000. The value is written to `settings.json` as

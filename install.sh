@@ -2,8 +2,9 @@
 # install.sh — install the smart-compact system onto this machine.
 #
 # Retired September 1, 2026: kept to read, not to run. Why: README.md.
+# It stops with that message, before any change, unless SMART_COMPACT_ANYWAY=1.
 #
-# Usage: ./install.sh [--window <tokens>]
+# Usage: SMART_COMPACT_ANYWAY=1 ./install.sh [--window <tokens>]
 #
 #   --window   The context window the watermark hook tiers against, written to
 #              settings.json as CLAUDE_CODE_AUTO_COMPACT_WINDOW. Claude Code
@@ -14,6 +15,11 @@
 # <file>.pre-smart-compact-<ts> before being overwritten, and config appends
 # are skipped when their distinctive content is already present.
 set -euo pipefail
+
+if [ "${SMART_COMPACT_ANYWAY:-}" != 1 ]; then
+  echo "install.sh: this project was retired on September 1, 2026 and is not meant to be installed. Nothing was changed. The reason, and the steps to uninstall: README.md" >&2
+  exit 1
+fi
 
 REPO="$(cd "$(dirname "$0")" && pwd)"
 TS="$(date +%Y%m%d-%H%M%S)"

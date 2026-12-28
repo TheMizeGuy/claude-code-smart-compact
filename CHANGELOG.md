@@ -7,6 +7,9 @@ There are no numbered versions. The dates are the days a change was published.
 - The project is marked as retired. It was retired on September 1, 2026. The
   README now says so, says why, and names what Claude Code offers instead.
 - The README no longer has an install command.
+- `install.sh` stops before its first change and says that the project is retired.
+  It used to install without a word about it. `SMART_COMPACT_ANYWAY=1` makes it
+  install all the same.
 - The uninstall steps are complete. They name all five hook entries, not three,
   the window setting that also moves Claude Code's own compaction, and the git
   setting the installer may have changed.
