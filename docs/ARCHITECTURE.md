@@ -1,5 +1,8 @@
 # Architecture: watermark → ledger → rehydrate
 
+> **Retired on September 1, 2026.** This page describes the code as it is in
+> this repository, and [why it was retired](#why-it-was-retired).
+
 The goal: make Claude Code's compaction point land harmlessly. The model
 checkpoints state to a session ledger BEFORE compaction fires, and the exact
 state is re-injected AFTER, so the running chat stays sharp instead of
@@ -12,13 +15,63 @@ ABOVE the real trigger and never fired; most compactions landed with no ledger.
 So the system learns the EFFECTIVE ceiling from its own observations and adds
 a deterministic auto-ledger floor for the compactions no nudge can cover.
 
+## Why it was retired
+
+The estimator starved. It learns the compaction point only from automatic
+compactions (`effective_ceiling` in
+[`hooks/context-watermark.py`](../hooks/context-watermark.py)). It skips manual
+ones, because they say nothing about where the automatic one fires. But the
+nudges exist to make a session compact first, by hand or through
+`self-compact.sh`, and both are logged as manual. A session that does what it
+is told leaves no sample.
+
+On a 1M window, the automatic compactions left in the log were mostly the odd
+ones: readings that missed the last large tool result, or sessions with a
+smaller window, which nobody can tell apart afterwards because the recorder
+does not write down the window. The maximum of five samples is only as good as
+the best of them. When all five are low, the ceiling falls to its clamp, half
+the window: 500,000 tokens, with T2 at 435,000 and T3 at 470,000. So sessions
+compacted at about half their context, as they were told to.
+
+Nothing in this repository could notice it. The
+[215 checks](../README.md#tests) hand the estimator its samples, and
+`check-harness-assumptions.py` checks that samples can be read, not that they
+are plausible.
+
+The lesson: an estimate must not learn only from events that its own advice
+prevents, and every sample has to carry the conditions it was taken under.
+
+### Reproduce it
+
+Run this in a clone. It calls the hook directly and installs nothing. The log
+holds two automatic compactions at 400,000 tokens, the window is 1M, and the
+session is at 471,000 tokens:
+
+```bash
+d=$(mktemp -d)
+for i in 1 2; do echo '{"trigger":"auto","occupancy":400000}'; done > "$d/log"
+echo '{"type":"assistant","message":{"usage":{"input_tokens":471000}}}' > "$d/t.jsonl"
+echo '{"session_id":"demo","cwd":"/tmp/demo","transcript_path":"'"$d"'/t.jsonl"}' |
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000 COMPACT_EVENTS_LOG="$d/log" \
+  python3 hooks/context-watermark.py
+```
+
+The hook answers that auto-compact is imminent, near 500,000 tokens. With a 1M
+window set, Claude Code itself compacts at
+[about 967,000](https://code.claude.com/docs/en/model-config#compaction-near-400k-on-a-1m-model).
+
 ## Platform facts the design is built on
 
-- Compaction CANNOT be triggered, blocked, or postponed programmatically.
-  PreCompact hooks are notification-only. `/compact <focus>` is manual-only
-  (which is why self-compaction has to type into a tmux pane).
+- The model cannot start a compaction: its tools
+  [do not reach `/compact`](https://code.claude.com/docs/en/skills), which has
+  to be typed. That is why self-compaction types into a tmux pane.
+- A [PreCompact hook](https://code.claude.com/docs/en/hooks#precompact) can
+  block a compaction, with exit code 2 or a `block` decision (Claude Code
+  2.1.105 and later). This design does not use that: its hook only records.
 - SessionStart matcher `compact` fires after every compaction and its
-  `additionalContext` IS injected into the post-compact context.
+  `additionalContext` IS injected into the post-compact context, up to
+  [10,000 characters](https://code.claude.com/docs/en/hooks#json-output)
+  (Claude Code 2.1.89 and later).
 - The `# Compact instructions` section of `~/.claude/CLAUDE.md` shapes both
   manual and auto summaries.
 - Occupancy is computable from the transcript: the latest assistant entry's
@@ -40,8 +93,9 @@ a deterministic auto-ledger floor for the compactions no nudge can cover.
   live: T3 firing ~123K tokens before the real trigger). Max stays a safe
   lower bound; the cost is that a build change which LOWERS the real trigger
   takes up to 5 samples to re-learn (T1 plus the auto-ledger floor cover the
-  transition). Self-corrects across Claude Code updates that move the real
-  trigger point. **Tiers apply to C, not W.**
+  transition). It follows Claude Code updates that move the real trigger point
+  only as long as automatic compactions still happen
+  ([Why it was retired](#why-it-was-retired)). **Tiers apply to C, not W.**
 - One-shot nudges (sentinel files under the state root, keyed by transcript
   hash):
   - **T1 at 75% of C**: start externalizing; create/refresh the ledger at the
@@ -107,6 +161,10 @@ ran fat to the ceiling, where auto-compact failed at the same limit.
   auto alone, explicitly flagged as mechanical/lower fidelity. Neither → a
   4-line recovery protocol. The cap counts the FULL emitted context; when the
   model block spends the budget the auto block is SKIPPED, never squeezed.
+  Claude Code's own limit is lower: it replaces hook output over 10,000
+  characters with a file path and a 2,000-character preview. A ledger under
+  8KB, as the contract asks, fits; a longer one, or a ledger plus the
+  auto-ledger, may not.
 - Appends a `rehydrate` event (outcome + ledger ages) to the events log, which
   tracks the ledger-miss rate; the ceiling estimator skips `event` lines.
 - The `resume` matcher covers ONLY the crash window: a `compact_boundary` in
@@ -243,11 +301,13 @@ periodic cadence.
 ## Verification
 
 The shipped state passed 215 regression checks across four suites (see
-SETUP.md §3), an end-to-end run of the real self-compact script against a
-stub tmux (schedule → /compact → limit failure → reset retry → boundary →
-continuation), live self-compactions on real sessions, and multiple
-independent adversarial review passes during development. One design lesson
-those reviews earned the hard way: a guard premised on "state X always
+[SETUP.md](../SETUP.md) §3) and live self-compactions on real sessions. One of
+the suites runs the real self-compact script end to end against a stub tmux
+(schedule → /compact → limit failure → reset retry → boundary →
+continuation). What the number leaves out is in the
+[README](../README.md#tests).
+
+One design lesson came the hard way: a guard premised on "state X always
 changes" is unsound when an earlier phase explicitly WAITS for X to stop
 changing; a plausible-looking dead-session check with exactly that premise
 disabled self-compaction entirely until flight-log data exposed it, and a
@@ -259,7 +319,11 @@ regression test now asserts the healthy case proceeds.
   fire; the system degrades to the pre-system status quo.
 - An OS purge of `/tmp` after multi-day idle costs at most one repeat nudge.
 - Subagent-internal compaction gets no ledger protocol of its own (logged
-  only).
+  only). Some Claude Code versions before 2.1.323 sent these events without
+  `agent_id`, so the recorder took them for the session's own.
+- A session started with `claude --agent` gets no nudges and no restore. The
+  hooks take the `agent_type` field as the mark of a subagent, and Claude Code
+  [sends it there too](https://code.claude.com/docs/en/hooks#common-input-fields).
 - A ledger written inside a since-deleted git worktree dies with the
   worktree.
 - Blackboard session dirs accumulate (git-ignored); deliberately not
@@ -269,6 +333,7 @@ regression test now asserts the healthy case proceeds.
   mitigations, and the deterministic auto-ledger removes the total-loss case.
 - The effective ceiling is an estimate learned from ≤5 samples (max-based,
   since recorded occupancies only ever understate the trigger); a build
-  change that LOWERS the real trigger is re-learned within 5 samples,
-  per-session variance is absorbed by the clamp band, and estimator failure
-  degrades to the 0.85W fallback, never to silence.
+  change that LOWERS the real trigger is re-learned within 5 samples, and
+  per-session variance is absorbed by the clamp band. A log without samples
+  degrades to the 0.85W fallback. A log with only poor samples is believed,
+  which is [why this was retired](#why-it-was-retired).

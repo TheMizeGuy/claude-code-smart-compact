@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreCompact flight recorder (matchers: manual + auto). Notification-only.
+"""PreCompact flight recorder (matchers: manual + auto). Records, never blocks.
 
 1. Appends {ts, session_id, trigger, occupancy, ledger_present} to
    the events log (~/.claude/logs/compact-events.log, or $COMPACT_EVENTS_LOG —
@@ -24,8 +24,8 @@
    staying muted for the rest of the fill cycle, and logs a
    compact-verify-failed event.
 
-Never blocks compaction (it can't — PreCompact is notification-only) and
-never errors: every failure path exits 0.
+Never blocks compaction (a PreCompact hook can, with exit code 2; this one
+only records) and never errors: every failure path exits 0.
 """
 import hashlib
 import json

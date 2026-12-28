@@ -1,0 +1,2 @@
+# GitHub takes .snippet for Vim Snippet. These are shell and tmux settings.
+*.snippet linguist-language=Shell

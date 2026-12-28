@@ -122,7 +122,9 @@ def effective_ceiling(window):
     650K). Tiers computed against the nominal window sat ABOVE the real point,
     so T2/T3 never fired and 13/20 compactions landed with no ledger
     (2026-07-08 flight data). Learning the ceiling from the recorder's own log
-    self-corrects across harness updates.
+    follows harness updates, but it starves once the nudges prevent the
+    auto-compactions it learns from. That is why the system was retired
+    (docs/ARCHITECTURE.md).
 
     Max, not median (2026-07-17): a recorded occupancy is the LAST assistant
     usage before the compaction — everything appended after it (the very

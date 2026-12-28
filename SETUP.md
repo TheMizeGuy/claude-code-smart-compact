@@ -1,14 +1,17 @@
 # SETUP: install, verification, and operation
 
-Follow in order; verify each step before the next. Assumes macOS with Claude
-Code already installed and signed in.
+> **Retired on September 1, 2026** ([why](README.md)). This page is the record
+> of how the system was installed and run. Don't install it on a machine you
+> use. If it is on yours, follow [Uninstall](README.md#uninstall).
+
+Written for macOS with Claude Code installed and signed in.
 
 ## 1. Prerequisites
 
 | Requirement | Check | Install |
 |---|---|---|
 | python3 (stdlib only) | `python3 --version` | `xcode-select --install` |
-| tmux ≥ 3.3 (allow-passthrough) | `tmux -V` | `brew install tmux` |
+| tmux ≥ 3.3 (allow-passthrough) | `tmux -V` | `brew install tmux`. Only self-compaction uses it, but `install.sh` stops without it |
 | git | `git --version` | preinstalled |
 | Claude Code | `claude --version` | code.claude.com |
 | terminal-notifier (optional) | `command -v terminal-notifier` | `brew install terminal-notifier`; self-compact abort banners degrade to tmux messages without it |
@@ -21,14 +24,19 @@ cd claude-code-smart-compact
 ./install.sh
 ```
 
-Pass `--window <tokens>` if your sessions don't run the standard 200K context
-window (for example `--window 1000000` on an extended-context model config).
-The value anchors the watermark tiers until the system has observed enough
-real compactions to learn your effective ceiling from its own flight log.
+`--window <tokens>` is the context window the watermark tiers are measured
+against until the flight log holds two automatic compactions. The default is
+200000. The value is written to `settings.json` as
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, and **Claude Code obeys that variable too**:
+sessions in every project then compact before that size, and `/autocompact`
+[changes nothing](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window).
+With the default, a model with a 1M window compacts before 200,000 tokens. With
+`--window 1000000` it does not, but that is the setup in which the
+[estimate drifted](docs/ARCHITECTURE.md#why-it-was-retired).
 
 `install.sh` is idempotent and backs up anything it overwrites
-(`*.pre-smart-compact-<ts>`). What it does, in case you need to do any step by
-hand:
+(`*.pre-smart-compact-<ts>`); files it only appends to get no backup. What it
+does, step by step:
 
 1. Copies the 3 hooks to `~/.claude/hooks/` and the 4 scripts to
    `~/.claude/scripts/`; `chmod +x` on all.
@@ -39,7 +47,11 @@ hand:
    compact-rehydrate on SessionStart matchers `compact` and `resume`. Existing
    entries and env values are never clobbered.
 4. Ensures the global gitignore ignores `.claude/blackboard/` (ledgers must
-   never be committed).
+   never be committed). If git's `core.excludesFile` is not set, it sets it to
+   a new `~/.gitignore_global`. Git then stops reading its default file,
+   `~/.config/git/ignore`, where Claude Code
+   [keeps its rule](https://code.claude.com/docs/en/settings) for
+   `.claude/settings.local.json`.
 5. Appends `config/tmux.conf.snippet` to `~/.tmux.conf` unless the identity
    scrub is already there.
 6. Appends the `ctm` alias to `~/.zshrc` unless present.
@@ -55,7 +67,8 @@ cd tests && for t in test-*.sh; do bash "$t"; done
 ```
 
 The suites test the INSTALLED copies under `$HOME`, not the repo copies; on a
-machine without step 2 they fail, they don't skip. Expected:
+machine without step 2 they fail, they don't skip. The README shows how to run
+them [without installing anything](README.md#tests). Expected:
 
 | Suite | Checks | Covers |
 |---|---|---|
@@ -103,7 +116,8 @@ Full design and rationale: `docs/ARCHITECTURE.md`.
 - **Rehydration**: after every compaction (and after a crash between
   compacting and persisting), the SessionStart hook re-injects the model
   ledger (<6h, age-tiered trust), the fresh auto-ledger, or a recovery
-  protocol, capped at 16KB total.
+  protocol, capped at 16KB total. Claude Code's own cap is lower: over 10,000
+  characters the model gets a file path and a preview instead.
 - **Self-compaction** (tmux sessions only): write the ledger FIRST, then
   `~/.claude/scripts/self-compact.sh "<focus>" "<continuation prompt>"`, then
   end the turn. A detached watcher waits for turn end, types
@@ -119,22 +133,23 @@ Full design and rationale: `docs/ARCHITECTURE.md`.
 
 ## 5. Env knobs
 
-All optional; defaults are the tested configuration.
+All optional.
 
 | Var | Default | Meaning |
 |---|---|---|
-| `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | `200000` via `--window` (settings env) | Nominal compaction window; estimator fallback anchor (0.85W when <2 flight-log samples) |
+| `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | `200000` via `--window` (settings env) | Nominal compaction window; estimator fallback anchor (0.85W when <2 flight-log samples). Claude Code's own variable: it moves the real compaction point as well |
 | `COMPACT_EVENTS_LOG` | `~/.claude/logs/compact-events.log` | Flight log path. Tests MUST override it |
 | `COMPACT_VERIFY_DELAY_S` | `600` | Recorder's detached boundary-verifier delay |
 | `SELF_COMPACT_TIMEOUT` | `1800` | Watcher's boundary wait when there is no evidence the send queued |
 | `SELF_COMPACT_QUEUED_TIMEOUT` | `14400` | Boundary wait once the transcript PROVES the /compact enqueued mid-turn (queued messages flush only at the real turn end, which Stop hooks can push out for hours) |
 | `SELF_COMPACT_FLUSH_AFTER` | `30` | Zero execution evidence this long after the send → one bare-Enter flush (swallowed-Enter recovery) |
-| `SELF_COMPACT_IDLE_TIMEOUT` / `SELF_COMPACT_IDLE_S` | script defaults | Phase-1 turn-end wait / quiescence window |
-| `SELF_COMPACT_LIMIT_WAIT_MAX` | 6h | Max parseable usage-limit reset the watcher will wait out |
+| `SELF_COMPACT_IDLE_TIMEOUT` / `SELF_COMPACT_IDLE_S` | `900` / `8` | Phase-1 turn-end wait / quiescence window |
+| `SELF_COMPACT_LIMIT_WAIT_MAX` | `21600` | Max parseable usage-limit reset the watcher will wait out (6h) |
+| `SELF_COMPACT_LIMIT_GRACE` | `180` | Seconds past the stated reset before the watcher acts |
 | `SELF_COMPACT_LIMIT_RETRIES` | `1` | /compact resends after a limit-failure reset |
 | `SELF_COMPACT_LOG` | `~/.claude/logs/self-compact.log` | Watcher log (1MB rotation) |
 | `WATERMARK_FORCE` | unset | Test-only: bypass rate limit/sampling |
-| `WATERMARK_STATE_ROOT` | `/tmp/claude-context-watermark` | Sentinel/state dir |
+| `WATERMARK_STATE_ROOT` | `/tmp/claude-context-watermark` | Test-only: where `self-compact.sh` clears the sentinels. The hooks always use the default path |
 | `CLAUDE_TMUX_*` (`NAME`, `KEEP`, `SOCK_DIR`, `REG_DIR`, `OAUTH_WARN_N`, …) | launcher defaults | claude-tmux.sh controls; exempt from the identity scrub |
 
 ## 6. Portability caveats

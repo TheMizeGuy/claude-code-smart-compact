@@ -2,7 +2,9 @@
 """Post-compact rehydrator (SessionStart, matcher: compact).
 
 After compaction, deterministically re-injects pre-compact state so the exact
-active task survives the lossy summary. Injection lattice (16KB total cap):
+active task survives the lossy summary. Injection lattice (16KB total cap here,
+but Claude Code passes on 10,000 characters at most and turns anything longer
+into a file path and a preview):
   1. model-written LEDGER.md < 6h  -> authoritative (age-tiered trust language)
      ... plus the mechanical LEDGER.auto.md as a "final-minutes" delta when the
      model ledger is usable but predates the last stretch before compaction

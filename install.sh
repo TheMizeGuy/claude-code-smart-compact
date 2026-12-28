@@ -1,13 +1,14 @@
 #!/bin/bash
 # install.sh — install the smart-compact system onto this machine.
 #
+# Retired September 1, 2026: kept to read, not to run. Why: README.md.
+#
 # Usage: ./install.sh [--window <tokens>]
 #
-#   --window   Your session's context window in tokens (the nominal
-#              auto-compact anchor the watermark hook tiers against).
-#              Default 200000 (standard Claude Code sessions). If you run
-#              extended-context sessions (e.g. a [1m] model config), pass
-#              your real window, e.g. --window 1000000.
+#   --window   The context window the watermark hook tiers against, written to
+#              settings.json as CLAUDE_CODE_AUTO_COMPACT_WINDOW. Claude Code
+#              obeys that variable too: it compacts at this size in every
+#              project. Default 200000, also on models with a 1M window.
 #
 # Idempotent: safe to re-run; existing files that differ are backed up as
 # <file>.pre-smart-compact-<ts> before being overwritten, and config appends
